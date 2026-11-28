@@ -32,6 +32,28 @@ The thesis for each stock, the growth rates in my DCF, the discount-rate sign-of
 ## My entry and exit rules (I set these; the bot reports their status, it never acts on them)
 Each rule has a metric, a threshold and the latest value. "2 quarters" means two reported quarters in a row, not one.
 
+### Sell rules for every stock (updated Nov 28, 2026)
+Valid reasons to sell, and the rule that covers each:
+1. The business or moat is getting permanently worse: each stock's X rules ("2 quarters" separates permanent from temporary).
+2. I made a mistake in my analysis: M1 below.
+3. Management acts against shareholders or commits fraud: G1 below.
+4. The stock is grossly overvalued (50-100% above intrinsic value): each stock's T1 (trim) and T2 (sell).
+5. I find a clearly better stock: S1 below.
+6. I need the cash: my personal decision, no rule.
+Rules that apply to every stock:
+- M1 My analysis was wrong: at each earnings report, if a core thesis assumption is proven false, or results come in below my pessimistic DCF case for 2 quarters, I re-test the thesis. Exit if I cannot write a thesis I still believe.
+- G1 Management or fraud: a credible fraud allegation means an immediate review. Confirmed misconduct (a restatement of the accounts, regulator charges, the auditor resigning, or management clearly acting against shareholders, such as heavy dilution with nothing to show for it) means exit. This is an event: no 2-quarter wait.
+- S1 Swap: I sell only to fund a stock that has passed my full research and that I judge clearly better than my weakest holding. Not on excitement.
+- T1 and T2 are measured against the base DCF value and are only acted on after re-running the DCF with the latest results.
+- P1 Position size is a warning only: above 30% of the portfolio, I rebalance with new cash. I never sell a strong business just to shrink it.
+NOT valid reasons to sell (the bot must label these "not a sell reason under my rules"):
+- The price feels "too high", or I have large unrealised gains (only T1/T2 count).
+- Trading in and out ("sell high, buy back lower").
+- Predicting a crash or recession.
+- Bad macroeconomic or geopolitical news.
+- Selling in panic during a correction or bear market.
+- Selling a great stock just to reduce its allocation ("cutting the flowers, watering the weeds").
+
 ### PLTR (set Nov 17, 2026; latest values from Q3 2026, reported Nov 2)
 Add (all four must hold):
 - A1 Moat intact: net dollar retention at or above 120% and $10M+ deals rising. Latest: 165%; 64 deals of $10M+ (61 in Q4 2025). Met.
@@ -42,10 +64,11 @@ Full exit (thesis broken), any one of these for 2 quarters:
 - X1 Net dollar retention below 120%.
 - X2 US commercial customer growth below 15% a year while competitors (Microsoft, Databricks, Snowflake, OpenAI, Anthropic) announce wins.
 - X3 Adjusted operating margin falling while management cites pricing pressure.
-Trim (business fine, price stretched):
-- T1 Price above $171 (Monte Carlo 90th percentile) with no matching jump in growth. Latest: $160.39, about 6% below. Not triggered.
+Trim or sell (business fine, price grossly overvalued):
+- T1 Trim: price 50%+ above base DCF value, above $186 (base $124), after re-running the DCF. Latest: $160.39, about 14% below. Not triggered.
+- T2 Sell: price 100%+ above base DCF value, above $248. Not triggered.
 Position size:
-- P1 Investment policy flag: above 30% of the portfolio. Latest: 33.34%. Flagged.
+- P1 Warning only: above 30% of the portfolio. Latest: 33.34%. Rebalance with new cash; not a sell reason.
 Immediate review (not an exit by itself):
 - R1 Loss of a major government contract, a big competitor breakthrough, or management saying "pricing pressure" or "longer sales cycles".
 Warnings to watch:
@@ -64,10 +87,11 @@ Full exit (thesis broken):
 - X2 AI revenue growth below 20% a year for 2 quarters.
 - X3 Adjusted gross margin below 68% for 2 quarters while management cites pricing pressure.
 - X4 A customer financing guarantee is called, or Anthropic or OpenAI cannot fund their commitments. This is an event: no 2-quarter wait.
-Trim (business fine, price stretched):
-- T1 Price above $499 (Monte Carlo 90th percentile) with no matching jump in growth. Latest: $341.60, about 32% below. Not triggered.
+Trim or sell (business fine, price grossly overvalued):
+- T1 Trim: price 50%+ above base DCF value, above $575 (base $383), after re-running the DCF. Latest: $341.60, about 41% below. Not triggered.
+- T2 Sell: price 100%+ above base DCF value, above $766. Not triggered.
 Position size:
-- P1 Investment policy flag: above 30% of the portfolio. Latest: 35.94%. Flagged (conflicts with A4; the investor decides).
+- P1 Warning only: above 30% of the portfolio. Latest: 35.94%. Rebalance with new cash; not a sell reason.
 Immediate review (not an exit by itself):
 - R1 Hock Tan leaving; a customer naming a second chip partner; export-control action against Broadcom; a large Nvidia Spectrum-X networking win at a Broadcom customer.
 Warnings to watch:
@@ -86,10 +110,11 @@ Full exit (thesis broken):
 - X2 AWS operating margin below 30% for 2 quarters as depreciation rises.
 - X3 The FTC trial forces a break-up or major remedies. This is an event: no 2-quarter wait.
 - X4 Anthropic or OpenAI cuts its AWS commitment materially. This is an event: no 2-quarter wait.
-Trim (business fine, price stretched):
-- T1 Price above $359 (Monte Carlo 90th percentile) with no matching jump in growth. Latest: $267.74, about 25% below. Not triggered.
+Trim or sell (business fine, price grossly overvalued):
+- T1 Trim: price 50%+ above base DCF value, above $450 (base $300), after re-running the DCF. Latest: $267.74, about 41% below. Not triggered.
+- T2 Sell: price 100%+ above base DCF value, above $600. Not triggered.
 Position size:
-- P1 Investment policy flag: above 30% of the portfolio. Latest: 11.51%. OK.
+- P1 Warning only: above 30% of the portfolio. Latest: 11.51%. OK.
 Immediate review (not an exit by itself):
 - R1 Andy Jassy or Matt Garman leaving; Anthropic IPO and the value of Amazon's stake; Trainium external chip sales starting (positive); the 2027 capex guide (Feb 2027); the FTC trial starting.
 Warnings to watch:
@@ -108,12 +133,13 @@ Full exit (thesis broken):
 - X2 Data center revenue growth below 20% a year for 2 quarters.
 - X3 The next chip generation is delayed 2+ quarters, or a wave of senior engineers leaves. This is an event: no 2-quarter wait.
 - X4 A major AI lab or hyperscaler moves frontier-model training mostly off Nvidia. This is an event: no 2-quarter wait.
-Trim (business fine, price stretched):
-- T1 Price above $268 (Monte Carlo 90th percentile) with no matching jump in growth. Latest: $150.96. Not triggered.
+Trim or sell (business fine, price grossly overvalued):
+- T1 Trim: price 50%+ above base DCF value, above $297 (base $198), after re-running the DCF. Latest: $150.96, about 49% below. Not triggered.
+- T2 Sell: price 100%+ above base DCF value, above $396. Not triggered.
 Position size:
-- P1 Investment policy flag: above 30% of the portfolio. Latest: 18.97%. OK.
+- P1 Warning only: above 30% of the portfolio. Latest: 18.97%. OK.
 Immediate review (not an exit by itself):
-- R1 Board investigation findings about Jensen Huang; a permanent CEO named; new export limits; any cut to the 2027 capex plans of Amazon, Microsoft, Alphabet or Meta.
+- R1 (also G1) Board investigation findings about Jensen Huang; a permanent CEO named; new export limits; any cut to the 2027 capex plans of Amazon, Microsoft, Alphabet or Meta.
 Warnings to watch:
 - W1 Gross margin trend. Latest: 74.8%, guided 71-72% for Q4 because of memory costs.
 - W2 Hyperscalers' share of data center revenue. Latest: slightly over 50%.
@@ -126,4 +152,4 @@ Warnings to watch:
 - PLTR, DCF of Nov 17, 2026: optimistic $314, base $124, pessimistic $37 per share, at an 11.73% discount rate (beta 1.62, 2,409M shares). Monte Carlo median about $114; about 14% chance the value is above the $160.39 price. The price implies about 37% free cash flow growth a year for 5 years (about $40B of revenue in 2031). Risk score 2.50 of 5 (medium); highest risk is valuation. Next results early February 2027; Q4 guide: revenue $2.649-2.653B.
 
 ## What counts as urgent
-Business model or strategy change, CEO or senior management change, large insider selling, a key customer won or lost, guidance changes, regulation or legal action against the company, major deals or dilution, and any news that reports a metric used in my entry and exit rules (for example net retention, customer counts, margins, contract wins or losses). A price move on its own is not urgent; price levels in my rules are checked in the weekly summary.
+Business model or strategy change, CEO or senior management change, fraud allegations, accounting restatements, regulator charges or an auditor resigning (rule G1), large insider selling, a key customer won or lost, guidance changes, regulation or legal action against the company, major deals or dilution, and any news that reports a metric used in my entry and exit rules (for example net retention, customer counts, margins, contract wins or losses). A price move on its own is not urgent, and neither is macro or geopolitical news or crash predictions; price levels in my rules (T1, T2 and the add levels) are checked in the weekly summary.
