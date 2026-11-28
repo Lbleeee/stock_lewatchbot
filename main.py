@@ -70,7 +70,7 @@ WEEKLY_DAY = int(env("WEEKLY_DAY", "0"))     # 0 = Sunday ... 6 = Saturday
 WEEKLY_HOUR = int(env("WEEKLY_HOUR", "18"))  # 18 = 6pm in TIMEZONE
 
 MAX_CALLS = int(env("MAX_CLAUDE_CALLS_PER_DAY", "80"))  # safety cap on API spend
-SHEET_CSV_URL = env("SHEET_CSV_URL")         # optional: published CSV link of your "Investment policy" tab
+SHEET_CSV_URL = env("SHEET_CSV_URL")         # optional: publish-to-web CSV link of your "Bot rules" tab (add levels etc.)
 WEB_SEARCH = env("WEB_SEARCH", "0") == "1"   # optional: let Claude search the web when you ask a question
 WEB_SEARCH_TOOL = env("WEB_SEARCH_TOOL", "web_search_20250305")
 
@@ -183,22 +183,66 @@ async def week_change(ticker: str) -> str:
 _sheet_cache = {"at": None, "text": ""}
 
 
+def sheet_rules_text(csv_text: str) -> str:
+    """Turns the published 'Bot rules' tab into one labelled line per stock, e.g.
+    'PLTR: Add level 1 ($, at or below) = 124; Add 1 (% of position) = 10; ...'.
+    Blank cells are skipped (the level in portfolio.md then still applies), and rows whose
+    first cell is not a ticker (the instructions under the table) are ignored."""
+    rows = list(csv.reader(io.StringIO(csv_text)))
+    if not rows:
+        return ""
+    header = [h.strip() for h in rows[0]]
+    lines = []
+    for row in rows[1:]:
+        ticker = (row[0].strip().upper() if row else "")
+        if not re.fullmatch(r"[A-Z][A-Z.\-]{0,6}", ticker):
+            continue
+        parts = [f"{header[i] or f'column {i + 1}'} = {cell.strip()}"
+                 for i, cell in enumerate(row[1:], start=1) if cell.strip() and i < len(header)]
+        if parts:
+            lines.append(f"{ticker}: " + "; ".join(parts))
+    return "\n".join(lines)
+
+
+def levels_summary(sheet_text: str) -> str:
+    """Short view of the sheet for /status: price levels and rule changes, without the thesis."""
+    out = []
+    for line in sheet_text.splitlines():
+        ticker, _, rest = line.partition(": ")
+        keep = [p for p in rest.split("; ") if p.startswith(("Add", "Trim", "Other"))]
+        out.append(f"{ticker}: " + ("; ".join(keep) if keep else "(thesis only)"))
+    return "\n".join(out)
+
+
 async def load_context() -> str:
-    """Reads the published Google Sheet tab if SHEET_CSV_URL is set, otherwise portfolio.md."""
-    if SHEET_CSV_URL:
-        fresh = _sheet_cache["at"] and utcnow() - _sheet_cache["at"] < timedelta(minutes=10)
-        if not fresh:
-            try:
-                r = await http().get(SHEET_CSV_URL)
-                r.raise_for_status()
-                rows = csv.reader(io.StringIO(r.text))
-                lines = [" | ".join(c.strip() for c in row if c.strip()) for row in rows]
-                _sheet_cache.update(at=utcnow(), text="\n".join(line for line in lines if line))
-            except Exception as err:
-                log.warning("Could not read the sheet, using the last copy or portfolio.md: %s", err)
-        if _sheet_cache["text"]:
-            return _sheet_cache["text"]
-    return PORTFOLIO_FILE.read_text(encoding="utf-8")
+    """portfolio.md, plus the latest values from the published Google Sheet 'Bot rules' tab
+    (SHEET_CSV_URL) if set. Where the two differ, the sheet wins. If the sheet can't be read,
+    the last good copy is used, and if there is none, portfolio.md alone."""
+    base = PORTFOLIO_FILE.read_text(encoding="utf-8")
+    if not SHEET_CSV_URL:
+        return base
+    fresh = _sheet_cache["at"] and utcnow() - _sheet_cache["at"] < timedelta(minutes=10)
+    if not fresh:
+        try:
+            r = await http().get(SHEET_CSV_URL)
+            r.raise_for_status()
+            text = sheet_rules_text(r.text)
+            if text:
+                _sheet_cache.update(at=utcnow(), text=text)
+            else:
+                log.warning("The sheet link returned no stock rows; check it points at the Bot rules tab.")
+        except Exception as err:
+            log.warning("Could not read the sheet, using the last copy or portfolio.md: %s", err)
+    if not _sheet_cache["text"]:
+        return base
+    return (
+        f"{base}\n\n"
+        "=== Latest values from the investor's Google Sheet ('Bot rules' tab) ===\n"
+        "These were updated more recently than the file above. Where they differ (add levels and "
+        "how much to add at each, trim level, thesis, or any rule change written here), use THESE "
+        "values and treat the matching parts of the file above as out of date.\n"
+        f"{_sheet_cache['text']}"
+    )
 
 
 # ----------------------------------------------------------------------------
@@ -795,7 +839,15 @@ async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update):
         return
     last = state.last_scan.astimezone(TZ).strftime("%b %d, %H:%M") if state.last_scan else "not yet"
-    source = "your Google Sheet tab" if SHEET_CSV_URL else "portfolio.md"
+    if not SHEET_CSV_URL:
+        source = "portfolio.md (no sheet link set)"
+    else:
+        await load_context()  # refresh the sheet copy if it is older than 10 minutes
+        if _sheet_cache["text"]:
+            read_at = _sheet_cache["at"].astimezone(TZ).strftime("%b %d, %H:%M")
+            source = f"portfolio.md + Bot rules tab (read {read_at}; the sheet wins):\n{levels_summary(_sheet_cache['text'])}"
+        else:
+            source = "portfolio.md only (the sheet link could not be read; check it)"
     weekday = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][WEEKLY_DAY % 7]
     await update.effective_message.reply_text(
         f"Watching: {', '.join(WATCHLIST)}\n"
@@ -868,10 +920,6 @@ async def weekly_job(context: ContextTypes.DEFAULT_TYPE):
         if note:
             await send(context.bot, note)
 
-
-# ----------------------------------------------------------------------------
-# Start
-# ----------------------------------------------------------------------------
 def build_app() -> Application:
     app = Application.builder().token(TOKEN).build()
     app.add_handler(CommandHandler(["start", "help"], cmd_start))
