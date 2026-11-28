@@ -22,7 +22,7 @@ summary, and answers your questions. It never trades and never tells you to buy 
 | `TIMEZONE` | no | `America/Toronto` | |
 | `MAX_CLAUDE_CALLS_PER_DAY` | no | `80` | Safety cap on spend |
 | `MODEL_FAST` / `MODEL_SMART` | no | `claude-haiku-5-5` / `claude-sonnet-5-5` | Screening / questions and weekly |
-| `SHEET_CSV_URL` | no | | Read your Google Sheet tab instead of `portfolio.md` (see below) |
+| `SHEET_CSV_URL` | no | | Publish link of your **Bot rules** tab; its values override `portfolio.md` (see below) |
 | `WEB_SEARCH` | no | `0` | `1` lets Claude search the web for your questions (extra cost) |
 
 Never put the token or API key in a file or a chat. They live only in Railway Variables.
@@ -64,14 +64,21 @@ The bot reports rule status only. It never trades or tells you what to do.
 - Railway: free 30-day trial, then about $1-5 a month depending on plan.
 - Set a monthly spend limit in the Claude Console as a backstop.
 
-## Optional: read your theses from the Google Sheet
-1. In the Investments sheet: File > Share > Publish to web.
-2. Choose the **Investment policy** tab only and **Comma-separated values (.csv)**. Publish.
-3. Copy the link into Railway as `SHEET_CSV_URL`.
+## Update add levels from the Google Sheet (Bot rules tab, v1.6)
+The **Bot rules** tab in the Investments sheet holds, per stock: three add levels with how much to add at each, the trim level, your thesis, and a free-text "other rule changes" column. The bot reads `portfolio.md` **plus** this tab; where they differ, **the sheet wins**. Edits show up within about 10 minutes, with no code change or redeploy.
 
-Anyone who has that link can read that one tab (the link is long and hard to guess, and
-the tab holds percentages, not account values). If you prefer nothing published, skip
-this and keep `portfolio.md` up to date instead.
+One-time setup:
+1. In the Investments sheet: File > Share > Publish to web.
+2. Under "Link", choose the **Bot rules** tab only (not "Entire document") and **Comma-separated values (.csv)**. Click Publish and confirm.
+3. Copy the link. In Railway: your bot > Variables > set `SHEET_CSV_URL` to that link (replace any old value). Railway restarts the bot.
+4. Send `/status` to the bot. It should say "portfolio.md + Bot rules tab" and list your add levels.
+
+Notes:
+- Leave a cell blank to fall back to the level in `portfolio.md`.
+- Keep one row per stock, ticker in column A, and don't rename the tab or move the header row.
+- If the sheet can't be read, the bot uses the last good copy, then `portfolio.md`.
+- Anyone who has the publish link can view that one tab (the link is long and unlisted). Keep only rules and theses there.
+- The long exit, review and warning rules still live in `portfolio.md`; small changes to them can go in the "Other rule changes" column.
 
 ## Limits to know
 - Alerts are judged from **headlines only**. Always read the linked source.
