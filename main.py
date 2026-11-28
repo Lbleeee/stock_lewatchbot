@@ -209,7 +209,7 @@ def levels_summary(sheet_text: str) -> str:
     out = []
     for line in sheet_text.splitlines():
         ticker, _, rest = line.partition(": ")
-        keep = [p for p in rest.split("; ") if p.startswith(("Add", "Trim", "Other"))]
+        keep = [p for p in rest.split("; ") if p.startswith(("Add", "Trim", "Sell", "Other"))]
         out.append(f"{ticker}: " + ("; ".join(keep) if keep else "(thesis only)"))
     return "\n".join(out)
 
@@ -336,6 +336,7 @@ def extract_json(text: str):
 
 
 SYSTEM_SCREEN = """You are step 1 of a news filter for a long-term investor (10+ year horizon). Sort each new headline into one of three groups, judged against the investor's own written thesis and entry/exit rules for that stock.
+NOT valid reasons to sell under the investor's rules: the price feeling "too high" or large gains (only their T1/T2 levels count), trading in and out, crash or recession predictions, bad macro or geopolitical news, panic in a correction, and selling a great stock just to cut its size (their P1 position rule is a warning only). Never present these as reasons to sell; when news is only of this kind, say it is "not a sell reason under your rules".
 
 "check": the headline could change a part of the investor's written thesis for that stock, or touches one of their entry/exit rules (codes such as A1, X2, T1, P1, R1, W1): for example it reports a metric a rule uses (net retention, customer counts, margins, growth, deal values), a customer or contract won or lost, a management change, guidance, regulation or legal action against the company, a competitor move the rules name, or dilution. Only these go to step 2, which decides whether to alert.
 "weekly": a real company development worth mentioning in the weekly summary that does not touch the thesis or any rule (for example a product launch, a partnership, a smaller contract, an industry trend affecting the company).
@@ -353,10 +354,11 @@ Reply with JSON only, no other text:
 If nothing qualifies, reply {"check": [], "weekly": []}"""
 
 SYSTEM_VERIFY = """You are step 2 of a news filter for a long-term investor (10+ year horizon). Step 1 picked the events below as possibly touching the investor's thesis or entry/exit rules. Decide, for each event, whether it is worth an immediate alert.
+NOT valid reasons to sell under the investor's rules: the price feeling "too high" or large gains (only their T1/T2 levels count), trading in and out, crash or recession predictions, bad macro or geopolitical news, panic in a correction, and selling a great stock just to cut its size (their P1 position rule is a warning only). Never present these as reasons to sell; when news is only of this kind, say it is "not a sell reason under your rules".
 
 Alert ("alert": true) ONLY if at least one is true:
 1. The event, as the headline states it, materially strengthens or weakens a specific part of the investor's written thesis for that stock.
-2. The event triggers, or clearly moves toward, one of the investor's entry or exit rules (codes starting with A, X or T), judged against the rule's threshold. Exit rules that say "for 2 quarters" need two quarters in a row; one quarter is "1 of 2 quarters", which still counts as moving toward. Rules the investor marks as an event trigger at once.
+2. The event triggers, or clearly moves toward, one of the investor's entry or exit rules (codes starting with A, X, T, or the rules for every stock: M1 analysis wrong, G1 management or fraud), judged against the rule's threshold. Exit rules that say "for 2 quarters" need two quarters in a row; one quarter is "1 of 2 quarters", which still counts as moving toward. Rules the investor marks as an event trigger at once.
 3. It is one of the investor's "immediate review" (R) events, or a position (P) rule changes.
 Otherwise "alert": false, and it goes to the weekly summary instead.
 
@@ -370,6 +372,7 @@ Reply with JSON only, no other text:
 {"results": [{"item": number, "alert": true or false, "category": "2-4 words", "event": "one sentence", "thesis_impact": "1-2 sentences: which part of the written thesis it supports or weakens, and how", "rules": "rule codes touched and the effect, e.g. 'X1 (gross margin below 70%): 1 of 2 quarters' or 'none'", "rule_effect": "triggered" if any entry or exit rule is triggered, "toward" if one only moves toward its threshold, "review" if only an R, W or P rule is touched, otherwise "none", "weekly_note": "one sentence for the weekly summary if alert is false"}]}"""
 
 SYSTEM_WEEKLY = """You write the weekly portfolio summary for one long-term investor (10+ year horizon), sent as a Telegram message.
+NOT valid reasons to sell under the investor's rules: the price feeling "too high" or large gains (only their T1/T2 levels count), trading in and out, crash or recession predictions, bad macro or geopolitical news, panic in a correction, and selling a great stock just to cut its size (their P1 position rule is a warning only). Never present these as reasons to sell; when news is only of this kind, say it is "not a sell reason under your rules".
 
 For each stock, in the order given, use exactly this layout and nothing else. Leave one blank line between stocks.
 
@@ -387,9 +390,9 @@ the investor's add levels for this stock, copied from their price rule, in the f
 How to fill it in:
 - The bold thesis line names the parts of the thesis (for example "net retention, customer growth or margins") and says whether this week's headlines report a change to any of them. If none do, write it like: **no reported change to net retention, customer growth or margins from your thesis**. If the thesis is not written yet, write **no thesis written; judged on fundamentals** and add a few words on the fundamentals.
 - News: 1-3 lines, one per development that matters for the long term. Start from the urgent alerts and the news your filter kept for this summary, then add anything material from the headlines. Skip price chatter, analyst targets and opinion pieces. If nothing material happened, write one line: "- Nothing material this week - **0/NE entry triggered, 0/NX exit triggered**".
-- Entry conditions are the investor's add rules (codes starting with A). Exit conditions are their exit and trim rules (codes starting with X or T). NE and NX are how many of each the investor has written for this stock; count them from their file.
+- Entry conditions are the investor's add rules (codes starting with A). Exit conditions are their exit, trim and sell rules (codes starting with X or T, plus G1 when misconduct is confirmed). NE and NX are how many of each the investor has written for this stock; count them from their file.
 - E and X count only the conditions that THIS news item triggers, judged from what the headline states. Exit rules that say "for 2 quarters" need two quarters in a row, so a single quarter's figure cannot trigger one; mention it on a Review line instead. Exit rules the investor marks as an event (for example a customer leaving or a guarantee being called) are triggered by the event itself.
-- Write the indented "Entry triggered" line only if E is above 0, the "Exit triggered" line only if X is above 0, and the "Review" line only if the news touches a review, warning or position rule (codes starting with R, W or P). Otherwise leave them out.
+- Write the indented "Entry triggered" line only if E is above 0, the "Exit triggered" line only if X is above 0, and the "Review" line only if the news touches a review, warning or position rule (codes starting with R, W or P, plus M1, S1, and G1 when it is only an allegation). Otherwise leave them out.
 - If the price in the price line is at or below one of the add levels, or above the trim level, add a news line for it starting with "- Price", counted the same way.
 - If the investor has no entry or exit rules for this stock, replace the bold counts with **no rules written** and write "prices to add if thesis holds : not set yet".
 - Wrap only the thesis line and the counts in double asterisks (**like this**), exactly as shown. No other formatting: no other Markdown, no tables, no headings.
@@ -405,19 +408,21 @@ Today is {today}."""
 # message looks the same every week. If this reply cannot be read, the bot falls back to
 # SYSTEM_WEEKLY above (plain layout).
 SYSTEM_WEEKLY_JSON = """You prepare the weekly portfolio summary for one long-term investor (10+ year horizon). The bot turns your reply into a formatted Telegram message, so reply with JSON only.
+NOT valid reasons to sell under the investor's rules: the price feeling "too high" or large gains (only their T1/T2 levels count), trading in and out, crash or recession predictions, bad macro or geopolitical news, panic in a correction, and selling a great stock just to cut its size (their P1 position rule is a warning only). Never present these as reasons to sell; when news is only of this kind, say it is "not a sell reason under your rules".
 
 For each stock, in the order given, fill in:
 - "ticker".
 - "thesis": the investor's thesis for this stock, copied word for word from their file, or "" if not written yet.
 - "thesis_line": one line on what this week's news means for each part of the thesis. Name the parts (for example "net retention, customer growth or margins") and say whether the headlines report a change to any of them, e.g. "No reported change to net retention, customer growth or margins". If no thesis is written: "No thesis written; judged on fundamentals" plus a few words on the fundamentals.
-- "entry_total" and "exit_total": how many entry conditions (add rules, codes starting with A) and exit conditions (exit and trim rules, codes starting with X or T) the investor has written for this stock. Count them from their file. Use 0 if none.
+- "entry_total" and "exit_total": how many entry conditions (add rules, codes starting with A) and exit conditions (exit, trim and sell rules: codes starting with X or T, plus the rule G1 that applies to every stock) the investor has written for this stock. Count them from their file. Use 0 if none.
 - "news": 1-3 items, one per development that matters for the long term. Start from the urgent alerts and the news the filter kept for this summary, then add anything material from the headlines. Skip price chatter, analyst targets and opinion pieces. If nothing material happened, one item with text "Nothing material this week" and no triggers. Each item:
   - "text": one sentence on the development, naming the source if it helps.
   - "entry": list of entry rule codes THIS item triggers, each {"code": "A1", "why": "a few words"}.
   - "exit": list of exit or trim rule codes THIS item triggers, same form.
-  - "review": list of review, warning or position rule codes (R, W, P) the item touches, same form.
+  - "review": list of review, warning or position rule codes (R, W, P, and M1 or S1; G1 while it is only an allegation) the item touches, same form. G1 goes under "exit" only when misconduct is confirmed.
   Judge triggers from what the headline states. Exit rules that say "for 2 quarters" need two quarters in a row, so a single quarter's figure cannot trigger one; put it under "review" instead. Exit rules marked as an event are triggered by the event itself.
-- "price_flag": "add" if the price given is at or below one of the investor's add levels, "trim" if it is above their trim level, otherwise "". If "add" or "trim", also add a news item whose text starts with "Price" and list the rule it triggers.
+- "price_flag": "add" if the price given is at or below one of the investor's add levels, "trim" if it is above their trim level (T1), "sell" if it is above their sell level (T2), otherwise "". If not "", also add a news item whose text starts with "Price" and list the rule it triggers (T1 and T2 go under "exit" and must note that the DCF should be re-run first).
+- If a news item is only price movement, macro or geopolitical news, or a crash prediction, end its text with "(not a sell reason under your rules)".
 - "add_prices": the investor's add levels copied from their price rule, in the form "≤ $124 (+10%) · ≤ $99 (+25%) · ≤ $83 (+50%)", or "not set yet" if they have none.
 
 Rules:
@@ -430,7 +435,8 @@ Reply with JSON only, no other text:
 {"stocks": [{"ticker": "PLTR", "thesis": "...", "thesis_line": "...", "entry_total": 4, "exit_total": 4, "news": [{"text": "...", "entry": [], "exit": [], "review": [{"code": "W1", "why": "..."}]}], "price_flag": "", "add_prices": "..."}]}
 Today is {today}."""
 
-SYSTEM_QA ="""You are the research assistant inside a private Telegram bot for one long-term investor. Answer their questions using, in this order of trust for anything current: (1) their investment policy, holdings and theses, (2) the recent headlines, (3) your general knowledge.
+SYSTEM_QA = """You are the research assistant inside a private Telegram bot for one long-term investor. Answer their questions using, in this order of trust for anything current: (1) their investment policy, holdings and theses, (2) the recent headlines, (3) your general knowledge.
+NOT valid reasons to sell under the investor's rules: the price feeling "too high" or large gains (only their T1/T2 levels count), trading in and out, crash or recession predictions, bad macro or geopolitical news, panic in a correction, and selling a great stock just to cut its size (their P1 position rule is a warning only). Never present these as reasons to sell; when news is only of this kind, say it is "not a sell reason under your rules".
 
 Rules:
 - The investor decides. Do not tell them to buy, sell or how much. Explain what the evidence means for their thesis and what they could check next.
@@ -543,10 +549,13 @@ def code_list(items) -> list[dict]:
 def stock_status(stock: dict) -> tuple[str, str]:
     """(emoji, short note) for one stock in the weekly summary."""
     news = stock.get("news") or []
-    exits = sum(len(code_list(n.get("exit"))) for n in news)
+    # A T1 trim on its own is a yellow flag (re-run the DCF first), not a red exit.
+    exits = sum(1 for n in news for c in code_list(n.get("exit")) if not str(c["code"]).upper().startswith("T1"))
     reviews = sum(len(code_list(n.get("review"))) for n in news)
     entries = sum(len(code_list(n.get("entry"))) for n in news)
     flag = stock.get("price_flag", "")
+    if flag == "sell":
+        return "🔴", "above sell level (re-run DCF)"
     if exits:
         return "🔴", f"{exits} exit" + ("s" if exits > 1 else "")
     if flag == "add":
@@ -554,7 +563,7 @@ def stock_status(stock: dict) -> tuple[str, str]:
     if flag == "trim" or reviews:
         notes = []
         if flag == "trim":
-            notes.append("above trim level")
+            notes.append("above trim level (re-run DCF)")
         if reviews:
             notes.append(f"{reviews} review" + ("s" if reviews > 1 else ""))
         return "🟡", " · ".join(notes)
@@ -920,6 +929,10 @@ async def weekly_job(context: ContextTypes.DEFAULT_TYPE):
         if note:
             await send(context.bot, note)
 
+
+# ----------------------------------------------------------------------------
+# Start
+# ----------------------------------------------------------------------------
 def build_app() -> Application:
     app = Application.builder().token(TOKEN).build()
     app.add_handler(CommandHandler(["start", "help"], cmd_start))
