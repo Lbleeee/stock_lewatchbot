@@ -844,29 +844,112 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.effective_message.reply_text(HELP)
 
 
+def sheet_levels(sheet_text: str) -> dict[str, dict]:
+    """Price levels per ticker from the parsed Bot rules lines:
+    {"PLTR": {"add": [(124, 10), (99, 25), (83, 50)], "trim": 186, "sell": 248}}.
+    Matches columns by how their headers start, so the headers can be reworded a little."""
+    def num(text):
+        m = re.search(r"-?\d[\d,]*\.?\d*", text.replace("$", ""))
+        return float(m.group().replace(",", "")) if m else None
+    out = {}
+    for line in sheet_text.splitlines():
+        ticker, _, rest = line.partition(": ")
+        price, pct, row = {}, {}, {"add": [], "trim": None, "sell": None}
+        for part in rest.split("; "):
+            key, _, value = part.rpartition(" = ")
+            key, v = key.lower(), num(value)
+            m = re.match(r"add level (\d)", key) or None
+            if m:
+                price[int(m.group(1))] = v
+            elif (m := re.match(r"add (\d)", key)):
+                pct[int(m.group(1))] = v
+            elif key.startswith("trim"):
+                row["trim"] = v
+            elif key.startswith("sell"):
+                row["sell"] = v
+        row["add"] = [(price[i], pct.get(i)) for i in sorted(price)]
+        out[ticker] = row
+    return out
+
+
+def money(v) -> str:
+    return "  –" if v is None else f"${v:,.0f}"
+
+
+def render_status() -> str:
+    now = utcnow().astimezone(TZ)
+    weekday = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][WEEKLY_DAY % 7]
+    lines = [f"<b>⚙️ Bot status</b> · {now:%a %b %d, %H:%M}", ""]
+    lines.append("📡 <b>Watching:</b> " + " · ".join(esc(t) for t in WATCHLIST))
+
+    # Where the rules come from
+    if not SHEET_CSV_URL:
+        lines.append("📄 <b>Rules from:</b> portfolio.md <i>(no sheet link set)</i>")
+    elif _sheet_cache["text"]:
+        read_at = _sheet_cache["at"].astimezone(TZ).strftime("%H:%M")
+        lines.append(f"📄 <b>Rules from:</b> portfolio.md + Bot rules tab ✅ <i>(read {read_at}; the sheet wins)</i>")
+    else:
+        lines.append("📄 <b>Rules from:</b> portfolio.md only ⚠️ <i>(could not read the sheet link)</i>")
+
+    # Price levels table
+    levels = sheet_levels(_sheet_cache["text"]) if (SHEET_CSV_URL and _sheet_cache["text"]) else {}
+    if levels:
+        pcts = {tuple(p for _, p in row["add"]) for row in levels.values()}
+        same = len(pcts) == 1
+        head = [h.rjust(5) for h in ("Add 1", "Add 2", "Add 3")] + [h.rjust(6) for h in ("Trim", "Sell")]
+        table = [f"{'':5}" + " ".join(head)]
+        for ticker, row in levels.items():
+            adds = [p for p, _ in row["add"]] + [None] * (3 - len(row["add"]))
+            cells = [money(v).rjust(5) for v in adds[:3]] + [money(row["trim"]).rjust(6), money(row["sell"]).rjust(6)]
+            table.append(f"{ticker:<5}" + " ".join(cells))
+        lines += ["", "💰 <b>Price levels</b> <i>(add at or below · trim/sell above)</i>",
+                  "<pre>" + esc("\n".join(table)) + "</pre>"]
+        if same and pcts and all(p is not None for p in next(iter(pcts))):
+            p1, p2, p3 = (list(next(iter(pcts))) + [None] * 3)[:3]
+            lines.append(f"<i>Add {p1:g}% · {p2:g}% · {p3:g}% of the position at levels 1 · 2 · 3. "
+                         "Trim/sell only after re-running the DCF.</i>")
+    else:
+        lines += ["", "💰 <b>Price levels:</b> <i>as written in portfolio.md</i>"]
+
+    # Schedule and usage
+    last = state.last_scan.astimezone(TZ).strftime("%a %H:%M") if state.last_scan else "not yet"
+    every = f"{SCAN_MINUTES // 60} h" if SCAN_MINUTES % 60 == 0 else f"{SCAN_MINUTES} min"
+    used = min(10, round(10 * state.calls / MAX_CALLS)) if MAX_CALLS else 0
+    lines += [
+        "",
+        f"🕒 <b>Last news check:</b> {last} · every {every}",
+        f"📊 <b>Weekly summary:</b> {weekday} {WEEKLY_HOUR}:00",
+        f"🤖 <b>Claude calls today:</b> {state.calls} / {MAX_CALLS}  {'▓' * used}{'░' * (10 - used)}",
+    ]
+
+    # Alerts, grouped by stock, newest first, inside a tap-to-expand box
+    alerts = list(state.alerts)
+    lines += ["", f"🚨 <b>Alerts sent:</b> {len(alerts)}"]
+    if alerts:
+        by_ticker: dict[str, list] = {}
+        for a in reversed(alerts):
+            by_ticker.setdefault(a.get("ticker", "?"), []).append(a)
+        counts = " · ".join(f"{esc(t)} {len(v)}" for t, v in sorted(by_ticker.items(), key=lambda kv: -len(kv[1])))
+        lines.append(counts)
+        body = []
+        for t, items in sorted(by_ticker.items(), key=lambda kv: -len(kv[1])):
+            body.append(f"<b>{esc(t)}</b>")
+            for a in items:
+                when = a.get("when", "")[5:10].replace("-", "/")
+                body.append(f"• {esc(when)} {esc(a.get('event', ''))}")
+            body.append("")
+        lines.append("<blockquote expandable>" + "\n".join(body).strip() + "</blockquote>")
+
+    lines += ["", f"🗂 <b>Kept for the weekly summary:</b> {len(state.notes)} item(s)"]
+    return "\n".join(lines)
+
+
 async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await guard(update):
         return
-    last = state.last_scan.astimezone(TZ).strftime("%b %d, %H:%M") if state.last_scan else "not yet"
-    if not SHEET_CSV_URL:
-        source = "portfolio.md (no sheet link set)"
-    else:
+    if SHEET_CSV_URL:
         await load_context()  # refresh the sheet copy if it is older than 10 minutes
-        if _sheet_cache["text"]:
-            read_at = _sheet_cache["at"].astimezone(TZ).strftime("%b %d, %H:%M")
-            source = f"portfolio.md + Bot rules tab (read {read_at}; the sheet wins):\n{levels_summary(_sheet_cache['text'])}"
-        else:
-            source = "portfolio.md only (the sheet link could not be read; check it)"
-    weekday = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][WEEKLY_DAY % 7]
-    await update.effective_message.reply_text(
-        f"Watching: {', '.join(WATCHLIST)}\n"
-        f"Policy and theses from: {source}\n"
-        f"Last news check: {last} (every {SCAN_MINUTES} min)\n"
-        f"Weekly summary: {weekday} {WEEKLY_HOUR}:00\n"
-        f"Claude calls today: {state.calls} of {MAX_CALLS}\n\n"
-        f"Alerts sent:\n{alerts_text()}\n\n"
-        f"Kept for the weekly summary: {len(state.notes)} item(s)"
-    )
+    await send_html(context.bot, [render_status()])
 
 
 async def cmd_scan(update: Update, context: ContextTypes.DEFAULT_TYPE):
